@@ -1,0 +1,723 @@
+\documentclass[12pt]{article}
+\usepackage[greek,english]{babel}
+\usepackage{graphicx}
+\setlength{\oddsidemargin}{0in}
+\setlength{\evensidemargin}{0in}
+\setlength{\textwidth}{6.5in}
+\setlength{\parindent}{0in}
+\setlength{\parskip}{\baselineskip}
+\usepackage{float}
+\usepackage{mdframed}
+\usepackage{amsmath,amsfonts,amssymb}
+\usepackage{subcaption}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue}
+
+\graphicspath{{figures/}}
+
+% Shortcut for English-language terms embedded inside Greek text
+\newcommand{\en}[1]{\foreignlanguage{english}{#1}}
+% Shortcut for monospace English (code / asset IDs) inside Greek text
+\newcommand{\code}[1]{\texttt{\foreignlanguage{english}{#1}}}
+
+% Listing style
+\definecolor{codegray}{rgb}{0.95,0.95,0.95}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codegray},frame=single,breaklines=true,showstringspaces=false}
+
+\begin{document}
+\selectlanguage{greek}
+
+
+\begin{titlepage}
+  \centering
+
+  {\fontsize{48}{56}\selectfont \textbf{ΑΝΑΦΟΡΑ}}\\[1.5cm]
+
+  {\Large της εξαμηνιαίας εργασίας με τίτλο:}\\[0.8cm]
+
+  {\LARGE \textbf{\guillemotleftΠλανητική Χαρτογράφηση Κάλυψης Γης με Πολυετή \en{Foundation Embeddings}: Υβριδική Προσέγγιση \en{AlphaEarth} \& \en{TESSERA}\guillemotright}}\\[3.5cm]
+
+  {\Large για το μάθημα}\\[0.5cm]
+
+  {\Large \textbf{Ανάλυση και Επεξεργασία Γεωχωρικών Δεδομένων}}
+
+  \vfill
+
+  \raggedright
+  \large\textbf{Μέλη της ομάδας:}\\[1cm]
+
+  \textbf{1)} Σταυρούλα Πασχάλη\\[0.6cm]
+
+  \textbf{2)} Ελένη Συκά\\[0.6cm]
+
+  \textbf{3)} Λεωνίδας Κολοβός
+
+  \vspace{2cm}
+\end{titlepage}
+\newpage
+
+\tableofcontents
+\newpage
+
+% =================================================================
+\section{Περίληψη}
+% =================================================================
+
+Η εργασία αυτή υλοποιεί παγκόσμια χαρτογράφηση κάλυψης γης βασισμένη σε
+\textbf{προ-υπολογισμένα \en{foundation embeddings}}, ακολουθώντας τη λογική
+της παράκαμψης της επεξεργασίας πρωτογενών δορυφορικών εικόνων
+χάρη σε πυκνές αναπαραστάσεις χαμηλής διάστασης που έχουν ήδη παραχθεί από
+μεγάλα προ-εκπαιδευμένα μοντέλα. Με βάση την υπόδειξη του διδάσκοντα να
+αξιοποιήσουμε το πρόσφατο \en{foundation model} \en{TESSERA} (Πανεπιστήμιο
+\en{Cambridge}, \en{CVPR 2026}) σε συνδυασμό με χρονοσειρές \en{embeddings},
+σχεδιάσαμε υβριδική αναπαράσταση \textbf{320 διαστάσεων} ανά \en{pixel}:
+\textbf{\en{AlphaEarth}} 64-διάστατα ετήσια \en{embeddings} για τα έτη
+2017 / 2020 / 2024 (192-\en{D}) που καλύπτουν τη χρονική διάσταση και
+\textbf{\en{TESSERA-2024}} 128-διάστατα \en{embeddings} πολλαπλών τρόπων
+(\en{Sentinel-1} \en{SAR} + \en{Sentinel-2}) που πυκνώνουν την πληροφορία
+της τρέχουσας κατάστασης. Ως ταξινομητής χρησιμοποιείται ελαφρύς
+\en{XGBoost}, εκπαιδευμένος πάνω σε 9\,000 παγκοσμίως στρωματοποιημένα
+σημεία \en{Dynamic World v1}, με αξιολόγηση σε στρωματοποιημένο
+\en{test set} και ανά \en{RESOLVE} οικοπεριοχή.
+Επιτυγχάνεται \textbf{\en{Overall Accuracy} 0,769} και
+\textbf{\en{Macro F1} 0,780}. Η εφαρμογή παραδίδεται ως διαδραστική
+\en{Streamlit} εφαρμογή όπου ο χρήστης σχεδιάζει πολύγωνο και λαμβάνει
+σε σχεδόν πραγματικό χρόνο θεματικό χάρτη κάλυψης γης.
+
+% =================================================================
+\section{Εισαγωγή}
+% =================================================================
+
+\subsection{Πλαίσιο και κίνητρο}
+
+Η παραδοσιακή χαρτογράφηση κάλυψης γης σε ηπειρωτική ή πλανητική κλίμακα
+απαιτεί επεξεργασία \en{terabytes} πρωτογενών δορυφορικών εικόνων, ευρετική
+συγκέντρωση χαρακτηριστικών ανά εποχή και βαριά υπολογιστική υποδομή.
+Τα τελευταία δύο χρόνια έχουν εμφανιστεί \textbf{\en{foundation models}}
+για την Παρατήρηση Γης τα οποία προ-εκπαιδεύονται \en{self-supervised}
+σε παγκόσμιες δορυφορικές αρχειοθήκες και \emph{εξάγουν εκ των προτέρων}
+πυκνά \en{embeddings} ανά \en{pixel}. Αυτό μετατοπίζει το βάρος από
+την επεξεργασία εικόνων προς τη χρήση έτοιμων αναπαραστάσεων:
+ο χρήστης κατεβάζει λίγα \en{megabytes} \en{embeddings} αντί για
+\en{terabytes} εικόνων και εκπαιδεύει έναν \emph{ελαφρύ} ταξινομητή από πάνω.
+
+\subsection{Συμβολή της εργασίας}
+
+\begin{enumerate}
+  \item Σχεδιασμός υβριδικής αναπαράστασης που συνδυάζει
+        \en{AlphaEarth} (\en{Google DeepMind}) και \en{TESSERA}
+        (\en{University of Cambridge}) σε 320 διαστάσεις ανά \en{pixel},
+        αξιοποιώντας τα πλεονεκτήματα και των δύο μοντέλων.
+  \item Εμπειρικό εύρημα ότι το αναγγελμένο
+        \emph{\en{backward extension}} του \en{TESSERA} καλύπτει μόνο
+        $\sim$17\% σημείων για τα έτη 2018--2023, αλλά $\sim$91\% για
+        το 2024 -- εύρημα που οδήγησε στον υβριδικό σχεδιασμό.
+  \item Πλήρης πειραματική σύγκριση τριών ελαφρών ταξινομητών
+        (\en{Random Forest}, \en{XGBoost}, \en{compact MLP}),
+        \en{ablation} εμπλουτισμένων χαρακτηριστικών, και βελτιστοποίηση
+        υπερπαραμέτρων μέσω \en{Optuna}.
+  \item Παράδοση πλήρους διαδραστικής εφαρμογής (\en{Streamlit}) όπου
+        ο χρήστης σχεδιάζει πολύγωνο στον δορυφορικό χάρτη και λαμβάνει
+        θεματικό χάρτη κάλυψης γης από το εκπαιδευμένο μοντέλο.
+\end{enumerate}
+
+% =================================================================
+\section{Σχετικές εργασίες}
+% =================================================================
+
+\subsection{\en{Foundation Models} στην Παρατήρηση Γης}
+
+Τα \en{foundation models} για \en{remote sensing} προ-εκπαιδεύονται με
+\en{self-supervised} στόχους πάνω σε δορυφορικές αρχειοθήκες (\en{Sentinel},
+\en{Landsat} κ.ά.) και παράγουν πυκνές αναπαραστάσεις χωρίς να χρειάζονται
+\en{labels}. Η ιδέα μεταφέρεται από τη γλώσσα (\en{BERT}, \en{GPT}) και
+την όραση (\en{ViT}, \en{DINO}) στο πεδίο της Παρατήρησης Γης.
+
+\subsection{\en{AlphaEarth Foundations}}
+
+Το \en{AlphaEarth Foundations} (\en{Google DeepMind}, 2025) παρέχει
+ετήσιες παγκόσμιες αναπαραστάσεις \textbf{64 διαστάσεων} ανά
+\en{pixel} 10 \en{m}, κωδικοποιημένες κυρίως από \en{Sentinel-2} (οπτικό).
+Διατίθεται μέσω \en{Google Earth Engine} ως
+\code{GOOGLE/SATELLITE\_EMBEDDING/V1/ANNUAL} με πλήρη παγκόσμια
+κάλυψη για τα έτη 2017--2024 και \en{L2-normalised} τιμές
+($\|\mathbf{e}\|_2 = 1$) που τις κάνουν εύκολα συγκρίσιμες.
+
+\subsection{\en{TESSERA}}
+
+Το \en{TESSERA} (\en{Temporal Embeddings of Surface Spectra for Earth
+Representation and Analysis}, \en{Keshav et al., CVPR 2026, Cambridge})
+συνδυάζει \en{Sentinel-1 SAR} και \en{Sentinel-2} (οπτικό) μέσω
+\en{Barlow Twins} \en{self-supervised} προ-εκπαίδευσης και παράγει
+\textbf{128-διάστατες} ετήσιες αναπαραστάσεις ανά \en{pixel} 10 \en{m}.
+Πλεονεκτεί έναντι του \en{AlphaEarth} στο ότι (α) είναι πολυτροπικό
+(\en{SAR + optical}), επομένως ανθεκτικό σε νεφοκάλυψη, και
+(β) έχει διπλάσιες διαστάσεις. Όμως, όπως διαπιστώσαμε εμπειρικά
+(βλ. Ενότητα~\ref{sec:backfill}), η παγκόσμια κάλυψη είναι πλήρης μόνο
+για το 2024.
+
+\subsection{\en{Dynamic World v1} ως \en{Ground Truth}}
+
+Το \en{Dynamic World v1} (\en{Brown et al.}, 2022) είναι σχεδόν πραγματικού
+χρόνου ταξινόμηση κάλυψης γης από \en{Sentinel-2}, σε ανάλυση 10 \en{m}, με
+9 κατηγορίες. Διατίθεται στο \en{Earth Engine} ως
+\code{GOOGLE/DYNAMICWORLD/V1}. Χρησιμοποιείται ως αξιόπιστο
+\en{ground truth} για στρωματοποιημένη δειγματοληψία.
+
+% =================================================================
+\section{Δεδομένα}
+% =================================================================
+
+\subsection{Πηγές}
+
+\begin{itemize}
+  \item \textbf{\en{Ground Truth}}: \en{Dynamic World v1}
+        (\code{GOOGLE/DYNAMICWORLD/V1}), 9 κατηγορίες κάλυψης γης
+        \{\en{water}, \en{trees}, \en{grass}, \en{flooded\_vegetation},
+        \en{crops}, \en{shrub\_and\_scrub}, \en{built}, \en{bare},
+        \en{snow\_and\_ice}\}.
+  \item \textbf{\en{Features (current state)}}: \en{TESSERA 2024}, 128-\en{D},
+        \en{Sentinel-1 SAR + Sentinel-2}, μέσω της βιβλιοθήκης
+        \en{geotessera}.
+  \item \textbf{\en{Features (temporal context)}}: \en{AlphaEarth
+        Foundations Annual}, 64-\en{D}, για τα έτη 2017, 2020, 2024, μέσω
+        \en{Google Earth Engine}.
+  \item \textbf{Στρωματοποίηση αξιολόγησης}: \en{RESOLVE Ecoregions 2017}
+        (\code{RESOLVE/ECOREGIONS/2017}), 14 \en{biomes}.
+\end{itemize}
+
+\subsection{Στρωματοποιημένη δειγματοληψία \en{ground truth}}
+
+Από το \en{Dynamic World v1} δειγματίστηκαν παγκόσμια \textbf{1000 σημεία
+ανά κάθε μία από τις 9 κλάσεις} (συνολικά 9\,000 σημεία), με τη συνάρτηση
+\code{stratifiedSample} του \en{Earth Engine}, χρησιμοποιώντας ως κλίμακα
+δειγματοληψίας τα 300 \en{m} και ως ετικέτα τη συνιστώσα κλάση από
+\code{qualityMosaic('top\_prob')} πάνω σε τρίμηνο παράθυρο
+Ιουνίου--Αυγούστου του 2024. Επιλέξαμε \en{qualityMosaic} αντί για ετήσιο
+\code{mode} επειδή το τελευταίο προκαλούσε υπέρβαση μνήμης στους
+\en{workers} του \en{EE batch}.
+
+Στη συνέχεια αντιστοιχίστηκε σε κάθε σημείο το αντίστοιχο
+\en{RESOLVE BIOME\_NUM} τοπικά μέσω \en{sampleRegions} πάνω σε
+\en{rasterized biome image}, για να επιτρέπεται στρωματοποιημένη
+αξιολόγηση ανά οικοπεριοχή. Από τα 9\,000 σημεία,
+\textbf{7\,649 (85,0\%)} έλαβαν έγκυρο \en{biome ID}· τα υπόλοιπα είναι
+κυρίως σημεία \en{water} σε ωκεάνια περιοχή όπου το χερσαίο \en{RESOLVE}
+δεν ορίζεται.
+
+Η Εικόνα~\ref{fig:geo-dist} δείχνει τη γεωγραφική κατανομή των
+9\,000 σημείων.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{01_geographic_distribution.png}
+  \caption{Γεωγραφική κατανομή των 9\,000 παγκοσμίως στρωματοποιημένων
+  σημείων εκπαίδευσης. Κάθε χρώμα αντιστοιχεί σε μία από τις 9 κατηγορίες
+  του \en{Dynamic World v1}.}
+  \label{fig:geo-dist}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{02_class_biome_heatmap.png}
+  \caption{Κατανομή των δειγμάτων ανά κλάση και ανά \en{RESOLVE biome}.
+  Παρατηρείται ότι ορισμένοι \en{biomes} (\en{Mangroves},
+  \en{Tropical \& Subtropical Coniferous Forests}) είναι σπάνιοι
+  παγκοσμίως, γεγονός που λαμβάνεται υπόψη στην ανά-\en{biome} ανάλυση
+  (Ενότητα~\ref{sec:per-biome}).}
+  \label{fig:class-biome}
+\end{figure}
+
+% =================================================================
+\section{Μεθοδολογία}
+% =================================================================
+
+\subsection{Σχεδιαστική αρχιτεκτονική}
+
+Η ροή εργασιών αποτελείται από τρία στάδια:
+
+\begin{enumerate}
+  \item \textbf{Στρωματοποιημένη δειγματοληψία} του \en{Dynamic World} ως
+        \en{ground truth}, με προσάρτηση \en{RESOLVE biome ID}.
+  \item \textbf{Εξαγωγή χαρακτηριστικών}: για κάθε σημείο, σύνθεση
+        υβριδικού διανύσματος 320-\en{D} από \en{AlphaEarth} (3 χρονικές
+        στιγμές, 192-\en{D}) + \en{TESSERA-2024} (128-\en{D}).
+  \item \textbf{Εκπαίδευση και αξιολόγηση} τριών ελαφρών ταξινομητών:
+        \en{Random Forest}, \en{XGBoost}, συμπαγή \en{MLP}.
+\end{enumerate}
+
+\subsection{Εμπειρικό εύρημα: ελλιπής \en{backward extension} του
+\en{TESSERA}}
+\label{sec:backfill}
+
+Αρχικά σχεδιάσαμε αμιγώς-\en{TESSERA} αναπαράσταση πολυετούς τύπου,
+στοιβάζοντας τα ετήσια \en{embeddings} του 2017, 2020 και 2024 σε
+ένα διάνυσμα 384-\en{D}. Όμως κατά τη φάση ελέγχου εξαγωγής σε δείγμα
+99 παγκοσμίως στρωματοποιημένων σημείων, το ποσοστό σημείων με
+έγκυρα χαρακτηριστικά σε όλα τα 3 χρόνια ήταν μόνο \textbf{18,2\%}.
+
+Για να εντοπιστεί η ρίζα του προβλήματος, δειγματίσαμε ξεχωριστά
+ανά έτος (45 σημεία στρωματοποιημένα ανά κλάση, ένα τρέξιμο ανά έτος
+2018--2024). Τα αποτελέσματα φαίνονται στην Εικόνα~\ref{fig:backfill}:
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{03_tessera_backfill_coverage.png}
+  \caption{Διαθεσιμότητα \en{TESSERA embeddings} σε 45 παγκοσμίως
+  στρωματοποιημένα σημεία ελέγχου ανά έτος. Παρατηρείται απότομη
+  μετάβαση: μόνο το 2024 είναι ουσιαστικά πλήρες παγκοσμίως, ενώ η
+  \emph{\en{backward extension}} για τα έτη 2018--2023 καλύπτει μόνο
+  $\sim$17\% παγκοσμίως στρωματοποιημένων σημείων.}
+  \label{fig:backfill}
+\end{figure}
+
+Αυτή η ανακάλυψη μας οδήγησε στην \textbf{υβριδική σχεδίαση}: αντί να
+περιοριστούμε στο 2024 ή να επιμείνουμε σε ελλιπή \en{TESSERA}
+χρονοσειρά, συμπληρώνουμε τη χρονική διάσταση με \en{AlphaEarth}
+(πλήρης παγκόσμια κάλυψη 2017--2024) και κρατάμε το \en{TESSERA}
+αποκλειστικά για το 2024.
+
+\subsection{Υβριδική αναπαράσταση 320-\en{D}}
+
+Για κάθε σημείο $i$ συντίθεται διάνυσμα χαρακτηριστικών
+
+\[
+\mathbf{x}_i = [\,
+  \mathbf{a}_i^{2017}\;\|\;
+  \mathbf{a}_i^{2020}\;\|\;
+  \mathbf{a}_i^{2024}\;\|\;
+  \mathbf{t}_i^{2024}\,] \in \mathbb{R}^{320}
+\]
+
+όπου $\mathbf{a}_i^{y} \in \mathbb{R}^{64}$ το \en{AlphaEarth} ετήσιο
+\en{embedding} του σημείου για το έτος $y$, και
+$\mathbf{t}_i^{2024} \in \mathbb{R}^{128}$ το \en{TESSERA} ετήσιο
+\en{embedding} για το 2024. Η αναπαράσταση συνδυάζει:
+
+\begin{itemize}
+  \item \textbf{Χρονική διάσταση}: τρεις χρονικές στιγμές μέσω
+        \en{AlphaEarth}, οι οποίες δίνουν στον ταξινομητή πληροφορία
+        για την \emph{τροχιά} του \en{pixel} στον λανθάνοντα χώρο.
+  \item \textbf{Πλούτο τρέχουσας κατάστασης}: \en{TESSERA-2024} με
+        \en{SAR + optical} στις 128 διαστάσεις, για ανθεκτικότητα
+        σε νεφοκάλυψη και πιο πλούσια αναπαράσταση του 2024.
+\end{itemize}
+
+\paragraph{Αγωγή σε χαρακτηριστικά}
+Για κάθε σημείο εξάγουμε τον μέσο όρο \en{patch} 30$\times$30 \en{pixel}
+(δηλ. \textbf{300 m $\times$ 300 m}) γύρω από το κέντρο, ώστε η χωρική
+ανάλυση χαρακτηριστικών να συμπίπτει με την κλίμακα δειγματοληψίας
+του \en{ground truth} (300 \en{m} στο \en{stratifiedSample}).
+
+\subsection{Ταξινομητές}
+
+Όπως υποδεικνύεται από την προδιαγραφή, χρησιμοποιήσαμε αποκλειστικά
+\textbf{ελαφρούς ταξινομητές}:
+
+\begin{itemize}
+  \item \textbf{\en{Random Forest}}: 300 δένδρα,
+        \code{class\_weight = balanced\_subsample}.
+  \item \textbf{\en{XGBoost}}: \code{tree\_method = hist},
+        \en{multi:softprob}, αρχικές υπερπαράμετροι
+        \code{n\_estimators = 400, max\_depth = 6, learning\_rate = 0.1}.
+  \item \textbf{Συμπαγές \en{MLP}}: \code{(256, 128)} κρυφών
+        νευρώνων, με \en{StandardScaler} να προηγείται, γιατί τα \en{TESSERA
+        embeddings} δεν είναι κανονικοποιημένα ($\sigma \approx 3{,}8$,
+        εύρος $[-9, +13]$), σε αντίθεση με τα \en{AlphaEarth}
+        ($\sigma \approx 0{,}12$, εύρος $[-0{,}33, +0{,}24]$).
+\end{itemize}
+
+\subsection{\en{Ablation}: ποια στοιχεία εμπλουτισμού βοηθούν?}
+\label{sec:ablation}
+
+Με στόχο τη βελτίωση της απόδοσης πέρα από την υβριδική αναπαράσταση,
+δοκιμάσαμε τέσσερις στρατηγικές εμπλουτισμού χαρακτηριστικών σε
+συστηματικό \en{ablation} (Πίνακας~\ref{tab:ablation}):
+
+\begin{table}[H]
+  \centering
+  \caption{Επίδραση κάθε εμπλουτισμού στην απόδοση του
+  {\selectlanguage{english}XGBoost} (\en{test set}). Δοκιμάστηκαν επίσης
+  όλοι οι συνδυασμοί των τεσσάρων προσθηκών χωρίς βελτίωση.}
+  \label{tab:ablation}
+  \small
+  \begin{tabular}{lccc l}
+    \toprule
+    \textbf{Τι προστέθηκε στο {\selectlanguage{english}baseline}}
+       & \textbf{Διαστ.}
+       & {\selectlanguage{english}\textbf{OA}}
+       & {\selectlanguage{english}\textbf{Macro F1}}
+       & \textbf{Αποτέλεσμα} \\
+    \midrule
+    Τίποτα ({\selectlanguage{english}baseline})
+                                                 & 320 & 0{,}7684          & 0{,}7764          & --- \\
+    \textbf{Κωδικοποίηση βιοτόπου}
+                                                 & \textbf{335} & \textbf{0{,}7692} & \textbf{0{,}7802} & \textbf{βοηθάει} \\
+    Γεωγραφικές συντεταγμένες
+                                                 & 322 & 0{,}7565          & 0{,}7634          & βλάπτει \\
+    Στάθμιση κλάσεων
+                                                 & 320 & 0{,}7589          & 0{,}7666          & βλάπτει \\
+    Χρονική διαφορά
+       {\selectlanguage{english}AlphaEarth}
+                                                 & 384 & 0{,}7518          & 0{,}7599          & βλάπτει \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Ερμηνεία}
+Από τα τέσσερα στοιχεία εμπλουτισμού μόνο το \textbf{\en{biome
+one-hot encoding}} προσφέρει συστηματική βελτίωση. Τα υπόλοιπα είτε
+βλάπτουν (χρονικό $\Delta$: πλεονασμός, καθώς το \en{XGBoost} ήδη
+συνθέτει εσωτερικά διαφορές μεταξύ \en{AE}$_{2017}$ και \en{AE}$_{2024}$
+στους κόμβους των δένδρων), είτε εισάγουν κίνδυνο
+\en{memorisation} (γεωγραφικές συντεταγμένες υπό τυχαίο 80/20
+\en{split}), είτε στρεβλώνουν την κατανομή (\en{class-balanced} βάρη
+δίνουν 6,4$\times$ \en{upweight} στην σπάνια κλάση \en{water}, η
+οποία πιέζει το μοντέλο σε υπερπρόβλεψη \en{water} σε αμφίσημα
+\en{pixels}).
+
+Επιλέγουμε ως τελική αναπαράσταση το \textbf{\en{baseline} 320-\en{D} +
+\en{biome one-hot} = 335-\en{D}}.
+
+% =================================================================
+\section{Πειραματική διάταξη}
+% =================================================================
+
+\subsection{Διαχωρισμός \en{Train/Test}}
+
+Από τα 6\,305 σημεία με έγκυρα χαρακτηριστικά (διασταύρωση
+\en{AlphaEarth-valid} $\cap$ \en{TESSERA-valid}) πραγματοποιήθηκε
+στρωματοποιημένος 80/20 διαχωρισμός ως προς την κλάση \en{Dynamic World},
+δίνοντας \textbf{5\,044 σημεία} εκπαίδευσης και \textbf{1\,261 σημεία
+ελέγχου}, με \code{random\_state = 42}.
+
+\subsection{Μετρικές αξιολόγησης}
+
+Όπως ορίζει η προδιαγραφή, αναφέρουμε:
+
+\begin{itemize}
+  \item \textbf{\en{Overall Accuracy} (\en{OA})}: ποσοστό σωστών
+        προβλέψεων στο σύνολο.
+  \item \textbf{\en{Macro F1-score}}: μέσος όρος ανά κλάση
+        \en{F1-score}, μη σταθμισμένος ως προς τη συχνότητα -- αξιολογεί
+        ισορροπημένα και τις σπάνιες κλάσεις.
+\end{itemize}
+
+Και οι δύο μετρικές υπολογίζονται \textbf{παγκόσμια} και \textbf{ανά
+\en{RESOLVE biome}}, με κατώφλι ελάχιστου μεγέθους $n \geq 10$ σημεία
+ανά \en{biome} (οι \en{biomes} με $n < 30$ σημειώνονται ως
+\emph{ενδεικτικοί}).
+
+% =================================================================
+\section{Αποτελέσματα}
+% =================================================================
+
+\subsection{Σύγκριση υβριδικής έναντι αμιγώς-\en{TESSERA} αναπαράστασης}
+
+Για να αξιολογήσουμε εμπειρικά την αξία της υβριδικής σχεδίασης,
+εκπαιδεύσαμε επίσης τους ίδιους τρεις ταξινομητές πάνω σε αμιγώς
+\en{TESSERA-2024} 128-\en{D} αναπαράσταση (το μοντέλο που χρησιμοποιεί η
+\emph{εφαρμογή \en{live demo}}, βλ. Ενότητα~\ref{sec:app}). Τα αποτελέσματα
+στο \en{test set} φαίνονται στην Εικόνα~\ref{fig:hybrid-vs-tessera}:
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{04_hybrid_vs_tessera_only.png}
+  \caption{Σύγκριση υβριδικής αναπαράστασης 320-\en{D} έναντι αμιγώς
+  \en{TESSERA} 128-\en{D} για τους τρεις ταξινομητές. Η υβριδική
+  αναπαράσταση κερδίζει σταθερά $\sim$2 μονάδες \en{OA} και $\sim$3
+  μονάδες \en{Macro F1}, με νικητή το \en{XGBoost}.}
+  \label{fig:hybrid-vs-tessera}
+\end{figure}
+
+\subsection{Ανά-\en{biome} απόδοση}
+\label{sec:per-biome}
+
+Η Εικόνα~\ref{fig:per-biome} αναλύει την απόδοση του καλύτερου
+μοντέλου (\en{XGBoost} 320-\en{D}) ανά \en{RESOLVE biome}:
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{05_per_biome_metrics.png}
+  \caption{Απόδοση \en{XGBoost} (320-\en{D} υβριδική αναπαράσταση) ανά
+  \en{RESOLVE biome}. Η κόκκινη διακεκομμένη γραμμή χωρίζει τους
+  στατιστικά αξιόπιστους \en{biomes} ($n \geq 30$, κάτω) από τους
+  ενδεικτικούς ($n < 30$, επάνω, σημαδεμένοι με \en{*}).
+  Παρατηρούμε ότι οι \emph{\en{Mediterranean Forests}},
+  \emph{\en{Deserts \& Xeric Shrublands}} και \emph{\en{Boreal
+  Forests/Taiga}} είναι οι πιο εύκολες οικοπεριοχές
+  ($\en{OA} > 0{,}82$), ενώ οι \emph{\en{Tropical Grasslands}} και
+  \emph{\en{Temperate Grasslands}} παραμένουν οι πιο δύσκολες
+  ($\en{OA} \approx 0{,}65$). Η αιτία είναι η σύγχυση μεταξύ των κλάσεων
+  \en{crops}, \en{grass} και \en{shrub\_and\_scrub} στους
+  ποώδεις βιότοπους, η οποία φαίνεται και στον πίνακα σύγχυσης.}
+  \label{fig:per-biome}
+\end{figure}
+
+\subsection{Πίνακας σύγχυσης}
+
+Η Εικόνα~\ref{fig:confusion} δείχνει τον \en{row-normalised} πίνακα
+σύγχυσης για το τελικό μοντέλο \en{XGBoost}:
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\linewidth]{06_confusion_matrix.png}
+  \caption{\en{Row-normalised} πίνακας σύγχυσης για \en{XGBoost} (320-\en{D})
+  στο \en{test set}. Η διαγώνιος αντιστοιχεί στις σωστές προβλέψεις. Η σχετικά
+  υψηλή ποσοστιαία διαρροή από \en{crops} προς \en{shrub\_and\_scrub} και
+  από \en{trees} προς \en{shrub\_and\_scrub} αποτυπώνει την παρατήρηση
+  της ανά-\en{biome} ανάλυσης ότι οι ποώδεις βιότοποι παραμένουν
+  η μεγαλύτερη πηγή λάθους.}
+  \label{fig:confusion}
+\end{figure}
+
+% =================================================================
+\section{Παράδοση εφαρμογής}
+\label{sec:app}
+% =================================================================
+
+\subsection{Διαδραστική \en{Streamlit} εφαρμογή}
+
+Σύμφωνα με την προδιαγραφή, παραδίδουμε διαδραστικό προϊόν όπου ο
+χρήστης σχεδιάζει πολύγωνο σε δορυφορικό χάρτη και λαμβάνει θεματικό
+χάρτη κάλυψης γης. Η εφαρμογή υλοποιήθηκε σε
+\textbf{\en{Streamlit + Folium}} και τρέχει τοπικά μέσω
+\code{streamlit run streamlit/app.py}.
+
+Η βασική ροή είναι:
+
+\begin{enumerate}
+  \item Ο χρήστης βλέπει \en{Esri World Imagery} (δορυφορική εικόνα)
+        ως υπόβαθρο, με προαιρετικό \en{overlay} για ονόματα τοποθεσιών.
+  \item Επιλέγει τη διάσταση κανονικού εξαγωνικού πολυγώνου (\en{radius}
+        1--12 \en{km}) από το \en{sidebar} και πατά οπουδήποτε στον χάρτη.
+  \item Εμφανίζεται αμέσως ένα λευκό διακεκομμένο εξάγωνο κεντραρισμένο
+        στο σημείο όπου επέλεξε ο χρήστης.
+  \item Με το πάτημα του κουμπιού \emph{\en{Classify this AOI}}, το
+        \en{backend} γεννά κανονικό πλέγμα σημείων με τις μεταβλητές που
+        επέλεξε ο χρήστης εντός του περιγεγραμμένου ορθογωνίου, εξάγει
+        \en{TESSERA} χαρακτηριστικά για κάθε σημείο, εφαρμόζει \en{XGBoost}
+        και επιστρέφει θεματικό χάρτη ως ημιδιαφανές \en{overlay}
+        ευθυγραμμισμένο στο εξάγωνο.
+  \item Εξωτερικά του πολυγώνου εφαρμόζεται \code{alpha = 0} (πλήρης
+        διαφάνεια) μέσω \en{polygon mask} σε επίπεδο \en{pixel}, ώστε ο
+        χρωματισμός να μην ξεφεύγει.
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{demo_mainpage.png}
+  \caption{Αρχική σελίδα της διαδραστικής εφαρμογής. Αριστερά το
+  πλαϊνό μενού ρυθμίσεων (\en{sidebar}) με
+  επιλογή ταξινομητή, ακτίνα εξαγωνικής περιοχής, ανάλυση πλέγματος,
+  διαφάνεια επικάλυψης και υπόμνημα χρωμάτων κλάσεων· κεντρικά ο
+  δορυφορικός χάρτης με τις τέσσερις καρτέλες
+  (\en{Classify an area}, ανά-βιοτοπική απόδοση,
+  πίνακας σύγχυσης, πληροφορίες). Ο χρήστης κάνει κλικ οπουδήποτε
+  πάνω στον χάρτη για να τοποθετήσει αμέσως ένα λευκό διακεκομμένο
+  εξάγωνο και στη συνέχεια πατά \emph{\en{Classify this AOI}}.}
+  \label{fig:app-homepage}
+\end{figure}
+
+
+\subsection{Αρχιτεκτονική \en{inference}}
+
+Σημαντική σχεδιαστική απόφαση: η εφαρμογή \emph{\en{live}} χρησιμοποιεί
+αποκλειστικά \en{TESSERA-2024} (128-\en{D}, \code{xgb\_tessera\_only.joblib})
+αντί για την υβριδική αναπαράσταση 320-\en{D}. Ο λόγος είναι ότι:
+
+\begin{itemize}
+  \item Δεν απαιτείται κλήση στο \en{Earth Engine} (δεν χρειάζεται
+        \en{authentication}, δεν κινδυνεύει από \en{billing} ή
+        περιορισμούς ποσοστού).
+  \item Τα \en{TESSERA tiles} κατεβαίνουν τοπικά (\en{cache} στον
+        δίσκο μεγέθους $\sim$700 \en{GB}), οπότε για επανερωτήσεις στην ίδια
+        περιοχή ο χρόνος απόκρισης μειώνεται από λεπτά σε δευτερόλεπτα.
+\end{itemize}
+
+Παρόλο που η αμιγώς-\en{TESSERA} αναπαράσταση παρουσιάζει
+$\sim$2 μονάδες χαμηλότερη \en{OA} έναντι της υβριδικής 320-\en{D}, η
+μείωση αυτή θεωρείται αποδεκτή για \en{deployment} χάρη στην
+ανεξαρτησία από εξωτερικές υπηρεσίες. Η υβριδική 320-\en{D} αναπαράσταση
+χρησιμοποιείται για όλες τις δημοσιευμένες μετρικές αξιολόγησης.
+
+% =================================================================
+\section{Συμπεράσματα}
+% =================================================================
+
+\subsection{Επιδείξεις από την εφαρμογή}
+
+Πέρα από τις συνολικές μετρικές, παραθέτουμε ποιοτικά παραδείγματα
+από τη διαδραστική \en{Streamlit} εφαρμογή σε
+γεωγραφικές περιοχές που αναδεικνύουν τόσο τις δυνατότητες του
+μοντέλου όσο και ένα μη αναμενόμενο εύρημα. Από τις επισκέψεις μας
+σε διαφορετικές περιοχές παρατηρήσαμε ότι το μοντέλο εντοπίζει
+\textbf{πολύ καλά τους πάγους και τις ερήμους} -- δηλαδή κλάσεις
+με ξεκάθαρη φασματική υπογραφή και χωρίς την πολυπλοκότητα μεικτών χρήσεων.
+Ιδιαίτερα ενδιαφέρουσα αποδείχθηκε επίσης η \textbf{ορθή αναγνώριση
+απομονωμένων αγροτικών εκμεταλλεύσεων μέσα στη Σαχάρα}, ακριβώς
+στα σημεία όπου η ίδια η δορυφορική εικόνα δείχνει χαρακτηριστικούς
+κυκλικούς αρδευτικούς αγρούς.
+
+\subsubsection{Παράδοξη αναγνώριση γεωργίας στη Σαχάρα}
+Παρατηρήθηκε μεγάλη ακρίβεια όταν πρόκειται για περιοχές ερήμου, όπως
+φαίνεται στην Εικόνα~\ref{fig:demo-sahara}.
+Η Εικόνα~\ref{fig:demo-sahara-crops} δείχνει μια περιοχή στη Σαχάρα
+όπου το μοντέλο εντοπίζει \textbf{$\sim$25\% \en{crops}} μέσα σε ένα
+κατά τα άλλα κυρίαρχα \en{bare} τοπίο. Παρατηρώντας τη δορυφορική
+εικόνα, οι «καλλιεργήσιμες» κυψέλες αντιστοιχούν επακριβώς στους
+χαρακτηριστικούς κυκλικούς αρδευτικούς αγρούς (\en{center-pivot
+irrigation}) που χρησιμοποιούνται σε άνυδρες περιοχές.
+Πρόκειται για μια εντυπωσιακή ένδειξη ότι το μοντέλο δεν στηρίζεται
+απλά στο γενικό χρώμα της περιοχής, αλλά αξιοποιεί τη φασματική και
+χωρική υπογραφή της βλάστησης ακόμη και σε ασυνήθιστα γεωγραφικά
+περιβάλλοντα.
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{demo_sahara.png}
+  \caption{Στιγμιότυπο της εφαρμογής πάνω από περιοχή της Σαχάρας.
+  Το τοπίο ταξινομείται σε συντριπτικό ποσοστό ως \en{bare}, με υψηλή
+  ακρίβεια στις ομοιογενείς ερημικές εκτάσεις.}
+  \label{fig:demo-sahara}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\linewidth]{demo_sahara_crops.png}
+  \caption{Κοντινή λήψη ανίχνευσης αρδευτικών αγρών στη Σαχάρα. Οι
+  πορτοκαλί κυψέλες (\en{crops}) ταυτίζονται με τους κυκλικούς
+  \en{center-pivot} αγρούς της δορυφορικής εικόνας, ενώ το υπόλοιπο
+  γύρω τοπίο ταξινομείται σωστά ως \en{bare}.}
+  \label{fig:demo-sahara-crops}
+\end{figure}
+
+\subsubsection{Πάγοι και χιόνια}
+
+Η αναγνώριση μόνιμα χιονισμένων ή παγωμένων εκτάσεων είναι από τις
+καθαρότερες περιπτώσεις για το μοντέλο: η φασματική υπογραφή
+\en{snow\_and\_ice} είναι μοναδική και ελάχιστα συγχέεται με άλλες
+κλάσεις (όπως φαίνεται και στον πίνακα σύγχυσης,
+Εικόνα~\ref{fig:confusion}, όπου η διαγώνιος της κλάσης φτάνει
+$\sim$0,90). Η Εικόνα~\ref{fig:demo-snow} επιβεβαιώνει αυτή τη
+συμπεριφορά σε πραγματική περιοχή.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\linewidth]{demo_snow.png}
+  \caption{Ταξινόμηση μόνιμα χιονισμένης / παγωμένης περιοχής. Σχεδόν
+  η συνολική επιφάνεια του πολυγώνου χαρακτηρίζεται ως
+  \en{snow\_and\_ice}, με ελάχιστη διαρροή σε γειτονικές κλάσεις.}
+  \label{fig:demo-snow}
+\end{figure}
+
+\subsubsection{Πλημμυρισμένες περιοχές στον Αμαζόνιο}
+
+Στις πεδινές περιοχές γύρω από τον ποταμό Αμαζόνιο, όπου η εποχιακή
+πλημμύρα δημιουργεί εκτεταμένες υγρές δασικές εκτάσεις, το μοντέλο
+αναγνωρίζει την κλάση \en{flooded\_vegetation}
+(Εικόνα~\ref{fig:demo-amazon}). Αυτό είναι σημαντικό διότι ξεχωρίζει
+την πλημμυρισμένη βλάστηση από τη γενική κλάση \en{trees}, παρά τη
+φαινομενική ομοιότητα στη δορυφορική εικόνα. Η ξεχωριστή φασματική
+και ραντάρ υπογραφή (το \en{TESSERA} ενσωματώνει \en{Sentinel-1 SAR})
+επιτρέπει αυτή τη λεπτή διάκριση.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\linewidth]{demo_amazon_flood.png}
+  \caption{Πλεκόμενα παρόχθια του Αμαζονίου: το μοντέλο εντοπίζει
+  \en{flooded\_vegetation} (μπλε-μωβ τόνοι) μέσα στην κυρίαρχη
+  δασική περιοχή \en{trees}. Η αναγνώριση οφείλεται στη ραντάρ
+  πληροφορία του \en{Sentinel-1} που είναι ενσωματωμένη στα
+  \en{TESSERA embeddings}.}
+  \label{fig:demo-amazon}
+\end{figure}
+
+\subsubsection{Αστικός ιστός Αθήνας}
+
+Η Εικόνα~\ref{fig:demo-athens} παρουσιάζει την ταξινόμηση μιας
+ευρύτερης αττικής περιοχής. Το λεκανοπέδιο αναγνωρίζεται κυρίαρχα ως
+\en{built} ($\sim$81\%), ενώ τα περιαστικά πράσινα δίκτυα (Πάρνηθα,
+Υμηττός, Αιγάλεω) εντοπίζονται ως \en{shrub\_and\_scrub} και
+\en{trees}. Αξιοσημείωτα, μικρές περιοχές αναγνωρίζονται ως
+\en{crops} και \en{bare}, που αντιστοιχούν σε ελαιώνες και
+ακάλυπτες εκτάσεις στις παρυφές της πόλης. Η ορθή χωρική κατανομή
+των κλάσεων δείχνει ότι το μοντέλο διατηρεί τη χωρική αναπαράσταση
+και σε πολυσύνθετα μεικτά τοπία όπως οι μητροπολιτικές περιοχές.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\linewidth]{demo_athens.png}
+  \caption{Ταξινόμηση της ευρύτερης περιοχής της Αθήνας
+  (ακτίνα 12~\en{km}). Κυρίαρχη κλάση το \en{built} (κόκκινο),
+  με τις περιαστικές πράσινες ζώνες να αναγνωρίζονται ως
+  \en{shrub\_and\_scrub} και \en{trees}, και ορισμένες περιφερειακές
+  ζώνες ως \en{crops} και \en{bare}.}
+  \label{fig:demo-athens}
+\end{figure}
+
+\subsection{Βασικά ευρήματα}
+
+\begin{enumerate}
+  \item Η \textbf{υβριδική σύζευξη \en{AlphaEarth} + \en{TESSERA}} σε
+        320-\en{D} ανά \en{pixel} αποδίδει \textbf{\en{OA} 0,768} και
+        \textbf{\en{Macro F1} 0,776} στο \en{test set}, ενώ η
+        αμιγώς-\en{TESSERA} 128-\en{D} δίνει 0,748 και 0,747 αντίστοιχα.
+  \item Η αναγγελμένη \emph{\en{backward extension}} του \en{TESSERA}
+        για τα έτη 2018--2023 \textbf{δεν είναι πλήρης παγκοσμίως}
+        (κάλυψη $\sim$17\% σε στρωματοποιημένο δείγμα 45 σημείων)
+        και πρέπει να ληφθεί υπόψη σε μελλοντικές αξιοποιήσεις.
+  \item Από \en{ablation} τεσσάρων εμπλουτισμένων χαρακτηριστικών,
+        μόνο το \emph{\en{biome one-hot}} βοηθάει (\en{OA} 0,7692,
+        \en{Macro F1} 0,7802) -- τα υπόλοιπα είτε εισάγουν πλεονασμό
+        είτε κίνδυνο \en{memorisation}.
+  \item Η ανά-\en{biome} ανάλυση αναδεικνύει ότι τα δύσκολα συστήματα
+        παραμένουν τα \emph{\en{Grasslands}} (ποώδεις βιότοποι), όπου
+        οι κλάσεις \en{crops}/\en{grass}/\en{shrub} συγχέονται.
+  \item Η διαδραστική \en{Streamlit} εφαρμογή λειτουργεί
+        \emph{εξ ολοκλήρου \en{offline}} χάρη στην τοπική \en{TESSERA
+        cache}, χωρίς κλήσεις σε εξωτερικές \en{APIs}.
+\end{enumerate}
+
+\subsection{Περιορισμοί και μελλοντική δουλειά}
+
+\begin{itemize}
+  \item Η δειγματοληψία και το \en{inference} στα 300 \en{m} είναι αρκετά
+        αδρά και ενδέχεται να χάνουν λεπτές διαφορές κάλυψης γης (π.χ.
+        στενά ποτάμια, μικρές αγροτεμαχιακές δομές). Μικρότερη κλίμακα
+        πλέγματος βελτιώνει τη λεπτομέρεια εις βάρος του χρόνου.
+  \item Η ταξινόμηση γίνεται ανά \en{pixel} χωρίς χωρική συνοχή· ένα
+        επόμενο βήμα θα ήταν \en{post-processing} (π.χ. \en{spatial
+        smoothing} ή \en{Markov Random Fields}) για ομαλότερους χάρτες.
+  \item Μόλις ολοκληρωθεί το \en{backward extension} του \en{TESSERA},
+        θα μπορούσε να επαναξιολογηθεί μια πλήρως-\en{TESSERA} πολυετής
+        αναπαράσταση και να παραχθεί προϊόν ανίχνευσης μεταβολής κάλυψης
+        γης μέσω διαφοράς \en{embeddings} μεταξύ ετών.
+\end{itemize}
+
+% =================================================================
+\section*{Αναφορές}
+\addcontentsline{toc}{section}{Αναφορές}
+% =================================================================
+
+\begin{itemize}
+  \item \en{Brown, C. F., Brumby, S. P., et al.} (2022).
+        \en{Dynamic World, Near real-time global 10 m land use land
+        cover mapping}. \en{Scientific Data}, 9, 251.
+  \item \en{Keshav, S., et al.} (2026).
+        \en{TESSERA: Temporal Embeddings of Surface Spectra for Earth
+        Representation and Analysis}. \en{CVPR 2026}.
+        \en{arXiv:2506.20380}.
+  \item \en{Google DeepMind} (2025).
+        \en{AlphaEarth Foundations: Annual global 10 m embeddings}.
+        \code{GOOGLE/SATELLITE\_EMBEDDING/V1/ANNUAL}.
+  \item \en{Dinerstein, E., Olson, D., et al.} (2017).
+        \en{An ecoregion-based approach to protecting half the
+        terrestrial realm}. \en{BioScience}, 67, 534--545.
+\end{itemize}
+
+\end{document}

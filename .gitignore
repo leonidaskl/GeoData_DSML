@@ -1,0 +1,38 @@
+# ---- Python ----
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# ---- Secrets / local config ----
+.env
+.streamlit/
+
+# ---- Large regenerable artifacts ----
+data/
+exports/
+
+# Models: exclude the large ones, keep the small deployment model the app needs
+models/*
+!models/xgb_tessera_only.joblib
+
+# TESSERA tile cache (hundreds of GB, lives on a separate drive)
+geotessera_cache/
+global_0.1_degree_representation/
+global_0.1_degree_tiff_all/
+
+# ---- LaTeX build artifacts ----
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+report/report.pdf
+
+# ---- Editors / OS ----
+.vscode/
+.idea/
+*.swp
+.DS_Store

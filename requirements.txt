@@ -1,0 +1,17 @@
+earthengine-api>=0.1.400
+geemap>=0.32.0
+google-cloud-storage>=2.10.0
+python-dotenv>=1.0.0
+
+numpy>=1.26
+pandas>=2.1
+scikit-learn>=1.4
+xgboost>=2.0
+torch>=2.2
+
+matplotlib>=3.8
+seaborn>=0.13
+folium>=0.15
+
+jupyter>=1.0
+ipykernel>=6.29
